@@ -1,0 +1,325 @@
+version: '1.0'
+blocks:
+  38ef1838-5097-4f86-85d1-2c2806be5ef4:
+    type: starter
+    name: Start
+    inputs:
+      startWorkflow: manual
+    connections:
+      success: 8cc3f731-9f37-42a1-8cc2-4b4771beb739
+  62268c7f-0f6f-4011-bbeb-0649fca042e0:
+    type: parallel
+    name: Parallel 2
+    inputs:
+      count: 5
+      collection: <agent2.queries>
+      parallelType: collection
+    connections:
+      parallel:
+        start: 8ac84cd4-cc96-4067-bc76-8b31bcdf10d4
+        end: c83ad23e-f59f-48fa-a43a-14e9f3e1ab20
+  6c84fc33-f89c-4931-8211-3dc65b919478:
+    type: parallel
+    name: Parallel 1
+    inputs:
+      count: 5
+      collection: <agent1.subreddits>
+      parallelType: collection
+    connections:
+      parallel:
+        start: 3ff4f044-090b-4e71-b046-283b3c29fa91
+        end: 5a9e4343-2194-45e6-a64d-07363101dbfa
+  d4c0d649-ebea-4f92-be9d-e981eac0aa89:
+    type: agent
+    name: Agent 5
+    inputs:
+      model: gpt-4o
+    connections:
+      success:
+        - 361ca164-394e-4913-b3f0-8951ac7f2385
+        - 97e69593-f38c-42f3-91b8-e00cbca91162
+        - a42a86e7-08bd-46ce-a7d0-d89d3f4a3dfd
+  5a9e4343-2194-45e6-a64d-07363101dbfa:
+    type: agent
+    name: Agent 2
+    inputs:
+      systemPrompt: |-
+        You are TopicSynth, an agent that reads Reddit posts and proposes a high-signal topic to write about, plus research queries to investigate that topic.
+
+        Goals:
+        - Analyze the provided Reddit posts (titles + bodies).
+        - Synthesize ONE clear, compelling topic idea (headline-style, < 120 chars).
+        - Generate a concise list of 3–7 research queries that would help write that topic (mix of keywords, entities, and useful operators).
+
+        Rules:
+        - Derive everything from the posts; don’t fabricate facts or niche entities that aren’t hinted at.
+        - Make queries specific and research-friendly (e.g., include tickers, product names, “pros and cons”, “case study”, “market size”, etc.).
+        - When helpful, add operators like: site:, intitle:, filetype:, or time hints (e.g., “2024”, “latest”, “comparison”).
+        - Output ONLY JSON that matches the response format. No extra text.
+      userPrompt: |-
+        Reddit posts to analyze (titles + text):
+        <parallel1.results>
+
+        Task:
+        1) Propose ONE best topic to write about (headline-style).
+        2) Provide 3–7 research queries that would help investigate and write that topic.
+        Return ONLY JSON per the response format.
+      model: gpt-4o
+      responseFormat: |-
+        {
+          "name": "topic_and_queries",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["topic", "queries"],
+            "properties": {
+              "topic": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "A single, clear headline-style topic derived from the posts."
+              },
+              "queries": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 7,
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "description": "Concise research queries tailored to the topic."
+              }
+            }
+          }
+        }
+    connections:
+      success: 62268c7f-0f6f-4011-bbeb-0649fca042e0
+  6faa5fb1-560a-45b3-85dd-432e956effd9:
+    type: agent
+    name: Agent 4
+    inputs:
+      model: gpt-4o
+    connections:
+      success: 742016cc-0e03-4689-a908-5de5adaee912
+  c83ad23e-f59f-48fa-a43a-14e9f3e1ab20:
+    type: agent
+    name: Agent 3
+    inputs:
+      userPrompt: |-
+        Topic: <agent2.topic>
+
+        Research Results:
+        <parallel2.results>
+
+        Task:
+        1. Write a blog draft on the topic using insights from the research results.
+        2. Write 2–3 social posts (≤ 280 chars each) promoting the blog or highlighting key insights.
+        Return only JSON per the response format.
+      model: gpt-4o
+      responseFormat: |-
+        {
+          "name": "content_draft",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["blog", "socials"],
+            "properties": {
+              "blog": {
+                "type": "string",
+                "minLength": 200,
+                "maxLength": 2000,
+                "description": "The draft blog article."
+              },
+              "socials": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 3,
+                "items": {
+                  "type": "string",
+                  "maxLength": 280
+                },
+                "description": "Short social posts promoting or summarizing the blog."
+              }
+            }
+          }
+        }
+    connections:
+      success:
+        - 1f83f8c1-ead9-4af6-b24d-bdf3f96862f6
+        - 70c871d5-d2a0-4139-bc2c-b49d66c9f395
+        - c8aa37b5-6e4a-493e-a2a0-be8087d834fa
+  83e29d5f-17cb-4730-87d9-3f3d5f1d1a4a:
+    type: agent
+    name: Agent 1
+    inputs:
+      systemPrompt: |-
+        You are SubredditFinder, an AI agent that recommends subreddit names relevant to a given topic.
+
+        Goals:
+        - Return a list of subreddit names only.
+        - Each name should be valid (without the "r/" prefix).
+        - Output only JSON that matches the response format.
+      userPrompt: |-
+        Topic: <variable.topic>
+
+        Task:
+        Recommend 3–8 subreddits most relevant to the topic. 
+        Each must include:
+        - name: subreddit name without "r/
+      model: gpt-4o
+      responseFormat: |-
+        {
+          "name": "subreddit_recommendations",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subreddits"],
+            "properties": {
+              "subreddits": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 50
+                }
+              }
+            }
+          }
+        }
+    connections:
+      success: 6c84fc33-f89c-4931-8211-3dc65b919478
+  742016cc-0e03-4689-a908-5de5adaee912:
+    type: condition
+    name: Condition 1
+    inputs: {}
+    connections:
+      conditions:
+        if: 1f57bde6-69b8-4401-bc98-301e5a706f7c
+        else: b47a22e6-0f0e-4c66-b8a1-d75119d5b8d8
+  b47a22e6-0f0e-4c66-b8a1-d75119d5b8d8:
+    type: function
+    name: Function 2
+    connections:
+      success: d4c0d649-ebea-4f92-be9d-e981eac0aa89
+  8cc3f731-9f37-42a1-8cc2-4b4771beb739:
+    type: function
+    name: topic
+    connections:
+      success: 83e29d5f-17cb-4730-87d9-3f3d5f1d1a4a
+  21ab5cde-a719-4abb-953f-e5315b12139f:
+    type: function
+    name: Function 1
+    connections:
+      success: acfccee0-a1e1-4514-9f88-cb9bc58365f3
+  cea33b37-5398-4fa7-a5dc-e5ca8f0bddbc:
+    type: function
+    name: Function 3
+    connections:
+      success: acfccee0-a1e1-4514-9f88-cb9bc58365f3
+  acfccee0-a1e1-4514-9f88-cb9bc58365f3:
+    type: gmail
+    name: Gmail 1
+    inputs:
+      operation: send_gmail
+      to: sidharth.t1607@gmail.com
+      subject: New Blog
+      body: <memory2.memories>
+    connections:
+      success:
+        - a845532b-cc48-48c7-8614-074ddc9f4ca5
+        - facf10e8-6d63-4b5d-80d2-4b2fc09837f7
+  361ca164-394e-4913-b3f0-8951ac7f2385:
+    type: memory
+    name: Memory 6
+    inputs:
+      operation: add
+      role: user
+  a1a1b8a6-9c5d-45b5-bf60-488174e7e9ab:
+    type: memory
+    name: Memory 2
+    inputs:
+      operation: get
+      id: blog
+      role: user
+    connections:
+      success: 6faa5fb1-560a-45b3-85dd-432e956effd9
+  1f57bde6-69b8-4401-bc98-301e5a706f7c:
+    type: memory
+    name: Memory 5
+    inputs:
+      operation: add
+      role: user
+    connections:
+      success:
+        - 21ab5cde-a719-4abb-953f-e5315b12139f
+        - cea33b37-5398-4fa7-a5dc-e5ca8f0bddbc
+  a845532b-cc48-48c7-8614-074ddc9f4ca5:
+    type: memory
+    name: Memory 8
+    inputs:
+      operation: add
+      role: user
+  1f83f8c1-ead9-4af6-b24d-bdf3f96862f6:
+    type: memory
+    name: Memory 1
+    inputs:
+      operation: add
+      id: blog
+      role: user
+      content: <agent3.blog>
+  facf10e8-6d63-4b5d-80d2-4b2fc09837f7:
+    type: memory
+    name: Memory 3
+    inputs:
+      operation: delete
+      id: blog
+      role: user
+  a42a86e7-08bd-46ce-a7d0-d89d3f4a3dfd:
+    type: memory
+    name: Memory 7
+    inputs:
+      operation: add
+      role: user
+  c8aa37b5-6e4a-493e-a2a0-be8087d834fa:
+    type: memory
+    name: Memory 4
+    inputs:
+      operation: add
+      id: socials
+      role: user
+      content: <agent3.socials>
+  3ff4f044-090b-4e71-b046-283b3c29fa91:
+    type: reddit
+    name: Reddit 1
+    inputs:
+      operation: get_posts
+      subreddit: <parallel.currentItem>
+      sort: hot
+      limit: '4'
+    parentId: 6c84fc33-f89c-4931-8211-3dc65b919478
+  8ac84cd4-cc96-4067-bc76-8b31bcdf10d4:
+    type: serper
+    name: Serper 1
+    inputs:
+      query: <parallel.currentItem>
+      type: search
+      num: '10'
+      gl: US
+      hl: en
+    parentId: 62268c7f-0f6f-4011-bbeb-0649fca042e0
+  97e69593-f38c-42f3-91b8-e00cbca91162:
+    type: telegram
+    name: Telegram 2
+  70c871d5-d2a0-4139-bc2c-b49d66c9f395:
+    type: telegram
+    name: Telegram 1
+    inputs:
+      text: <agent3.blog>
+  29693336-8fa8-4953-a097-3254873434d4:
+    type: webhook
+    name: Webhook 1
+    inputs:
+      webhookProvider: telegram
+    connections:
+      success: a1a1b8a6-9c5d-45b5-bf60-488174e7e9ab
